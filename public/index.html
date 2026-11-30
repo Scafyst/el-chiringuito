@@ -203,10 +203,13 @@ button.big{margin-top:6px}
   #title #ttl{display:none}
   #title .brand{font-size:.95rem;padding:2px 8px}
   #title #mute{margin-left:auto}
-  #modes{top:50px;left:6px;right:6px;transform:none;max-width:none;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:5px;gap:5px;-webkit-overflow-scrolling:touch}
-  #modes button{flex:none;padding:6px 8px}
+  #modes{top:50px;left:6px;right:6px;transform:none;max-width:none;flex-wrap:wrap;overflow:visible;justify-content:center;padding:5px;gap:5px}
+  #modes button{flex:none;padding:5px 7px;min-height:34px}
   #modes button:not(.on) span{display:none}
-  #bet{width:calc(100vw - 12px);bottom:6px;max-height:calc(100dvh - 112px);padding:8px 10px}
+  #bet{width:calc(100vw - 12px);bottom:6px;max-height:min(54dvh,calc(100dvh - 170px));padding:8px 10px}
+  .dt0{display:none}
+  #lp .sh{display:none}
+  #lp .mc.on{outline:3px solid #fff;outline-offset:-9px}
   #bet h2{font-size:1.05rem}
   #bet .hint{display:none}
   #runners{gap:6px}
