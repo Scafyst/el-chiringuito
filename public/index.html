@@ -2125,7 +2125,7 @@ function arch(parent, y, z, text, c1, c2, faceUp, w){
 }
 arch(Q, hillY(-2), -2, "COLINA DEL QUESO · SALIDA", '#1565c0', '#ffd54f', false);
 arch(Q, hillY(HILL_L + 6), HILL_L + 6, '¡A POR EL QUESO!', '#c62828', '#ffd54f', true);
-const updateQCrowd = makeCrowd(440, i => { const side = i%2 ? 1 : -1, x = side*(10.8 + rnd()*6.5), z = -8 + rnd()*(FLAT_END + 14); return { x, y:terrainY(x,z), z }; }, Q, true);
+const updateQCrowd = makeCrowd(440, i => { const side = i%2 ? 1 : -1, xl = side*(10.8 + rnd()*6.5), z = -8 + rnd()*(FLAT_END + 14); return { x:xl + cx(z), y:terrainY(xl,z), z }; }, Q, true);
 
 // queso
 const CR = .75;
