@@ -365,6 +365,12 @@ const HILL_H = 80, HILL_L = 300, FLAT_END = 430;
 function hillY(z){ const t = Math.min(Math.max(z / HILL_L, 0), 1); return HILL_H * (1 - t) * (1 - t); }
 function slopeAt(z){ if (z <= 0 || z >= HILL_L) return 0; return 2 * HILL_H / HILL_L * (1 - z / HILL_L); }
 
+/* trazado con curvas: cx = desplazamiento lateral del eje del recorrido */
+const CURVE_A = 15;
+function cx(z){ const e = Math.min(1, Math.max(0, z/45)), f = 1 - Math.min(1, Math.max(0, (z - 200)/100)); return CURVE_A*Math.sin(z*Math.PI*2/190)*e*e*(3 - 2*e)*f*f*(3 - 2*f); }
+function cdx(z){ return Math.atan((cx(z + .5) - cx(z - .5))); }
+function curv(z){ return (cx(z + 2) - 2*cx(z) + cx(z - 2))/4; }
+
 const ROSTER = [
   { name:'Paco «El Cohete»',  color:0xe53935, spd:.92, bal:.30, agi:.60, bio:'Más rápido que el AVE, pero igual de fiable: se cae por el camino.' },
   { name:'Doña Remedios',       color:0x8e24aa, spd:.55, bal:.90, agi:.55, bio:'Piernas de acero de tanto subir cuestas con el carro de la compra.' },
@@ -417,7 +423,7 @@ function stepRace(R, dt, rng, ev){
   if (R.t < 1.2) a += 3;
   c.vz += a*dt; if (c.vz < 0) c.vz = 0;
   c.z += c.vz*dt;
-  c.vx += (rng()-.5)*dt*c.vz*0.5; c.vx -= c.vx*0.6*dt; c.x += c.vx*dt;
+  c.vx += (rng()-.5)*dt*c.vz*0.5 - curv(c.z)*c.vz*c.vz*.4*dt; c.vx -= c.vx*0.6*dt; c.x += c.vx*dt;
   if (c.x > 8.2){ c.x = 8.2; c.vx = -Math.abs(c.vx)*.6; }
   if (c.x < -8.2){ c.x = -8.2; c.vx = Math.abs(c.vx)*.6; }
   if (c.z > FLAT_END-2){ c.z = FLAT_END-2; c.vz = 0; }
@@ -470,17 +476,31 @@ function stepRace(R, dt, rng, ev){
         const dc = c.z - r.z;
         if (dc > 0 && dc < 14 && c.z > HILL_L - 10) tgt *= 1.06 + .12*r.agi;
         if (dc < -.5 && c.z >= HILL_L) tgt = -3;
+        const gap = c.z - r.z;
+        if (gap < 7) tgt = Math.min(tgt, Math.max(c.vz*(1 + .04*r.agi) + gap*1.1, 0));
         const acc = (r.vz < tgt ? 7.5 : 5)*(mud ? .25 : 1);
         r.vz += Math.sign(tgt - r.vz)*Math.min(Math.abs(tgt - r.vz), acc*dt);
-        const hz = (.025 + .10*(1 - r.b)) * (.10 + 1.9*s) * Math.pow(Math.max(r.vz,1)/9, 1.5);
+        const hz = (.025 + .10*(1 - r.b)) * (.10 + 1.9*s) * Math.pow(Math.max(r.vz,1)/9, 1.5) * (1 + 25*Math.abs(curv(r.z))*(1 - .7*r.b));
         if (rng() < 1 - Math.exp(-hz*dt)) startTumble(r, rng, ev, null);
         const prog = Math.min(1, Math.max(0, (r.z - (HILL_L - 60))/90));
-        const want = r.laneX*(1-prog) + c.x*prog + Math.sin(R.t*1.3 + r.i*2)*.4*(1-prog);
-        const dx = want - r.x, mv = (1.5 + 3*r.agi)*dt;
+        let want = r.laneX*(1-prog) + c.x*prog + Math.sin(R.t*1.3 + r.i*2)*.4*(1-prog);
+        // la IA mira por delante: esquiva obstáculos, caídos y charcos, y busca cuñas
+        const look = 4 + 10*r.agi;
+        for (const o of R.obstacles){
+          const ahead = o.z - r.z; if (ahead < 0.5 || ahead > look) continue;
+          const w = o.r + 1.5; if (Math.abs(o.x - r.x) > w && Math.abs(o.x - want) > w) continue;
+          const side = o.x > r.x ? -1 : (o.x < r.x ? 1 : (r.i%2 ? 1 : -1));
+          want = Math.max(-7.6, Math.min(7.6, o.x + side*w*(o.type === 'puddle' ? .95 : 1.05))); break;
+        }
+        for (const q of R.runners){ if (q === r || q.state !== 'tumble') continue; const a = q.z - r.z; if (a > 0 && a < look && Math.abs(q.x - want) < 1.8) want = Math.max(-7.6, Math.min(7.6, q.x + (q.x > r.x ? -2.2 : 2.2))); }
+        if (r.agi > .5) for (const w of R.wedges){ const a = w.z - r.z; if (w.taken || a < 1 || a > 6 + 8*r.agi || Math.abs(w.x - want) > 3) continue; want = w.x; break; }
+        r.vx -= curv(r.z)*r.vz*r.vz*.12*dt;
+        const dx = want - r.x, mv = (1.8 + 3.4*r.agi)*dt;
         if (!mud){ r.x += Math.sign(dx)*Math.min(Math.abs(dx), mv); r.vx *= Math.max(0, 1 - 6*dt); }
       }
     }
     r.z += r.vz*dt; r.x += r.vx*dt;
+    if (r.z > c.z - .8 && R.t > .3){ r.z = c.z - .8; if (r.vz > c.vz) r.vz = c.vz; }
     if (r.x > 8.4){ r.x = 8.4; r.vx = 0; } if (r.x < -8.4){ r.x = -8.4; r.vx = 0; }
     const d = Math.hypot(r.x - c.x, r.z - c.z);
     if (d < bestD){ bestD = d; best = r; }
@@ -2022,7 +2042,7 @@ function terrainY(x, z){
   const pos = g.attributes.position, col = new Float32Array(pos.count*3), c = new THREE.Color();
   for (let i=0;i<pos.count;i++){
     const x = pos.getX(i), z = pos.getZ(i);
-    pos.setY(i, terrainY(x, z));
+    pos.setY(i, terrainY(x, z)); pos.setX(i, x + cx(z));
     const t = smooth(9.5, 50, Math.abs(x));
     const stripe = (Math.floor(z/4) % 2 ? .035 : 0) * (1 - t);
     const n = (Math.sin(x*.7)*Math.sin(z*.6))*.03;
@@ -2043,7 +2063,7 @@ function addTree(parent, x, y, z, k){
   const l2 = new THREE.Mesh(new THREE.ConeGeometry(2,4,7), leafMats[k%3]); l2.position.y = h + 3.6;
   tr.add(t,l1,l2); tr.position.set(x,y,z); tr.scale.setScalar(.8 + rnd()*.7); parent.add(tr);
 }
-for (let i=0;i<90;i++){ const side = i%2 ? 1 : -1, x = side*(24 + rnd()*40), z = -30 + rnd()*(FLAT_END + 90); addTree(Q, x, terrainY(x,z), z, i); }
+for (let i=0;i<90;i++){ const side = i%2 ? 1 : -1, x = side*(24 + rnd()*40), z = -30 + rnd()*(FLAT_END + 90); addTree(Q, x + cx(z), terrainY(x,z), z, i); }
 for (let i=0;i<16;i++){
   const a = i/16*Math.PI*2, r = 420 + rnd()*120;
   const m = new THREE.Mesh(new THREE.SphereGeometry(70 + rnd()*60, 12, 8), new THREE.MeshBasicMaterial({ color:new THREE.Color().setHSL(.33,.3,.55 + rnd()*.1), fog:true }));
@@ -2059,10 +2079,10 @@ for (let i=0;i<10;i++){
   const posts = [], rails = [];
   for (const sx of [-9.3, 9.3]){
     for (let z = -6; z <= FLAT_END + 4; z += 6){
-      posts.push([sx, z]);
+      posts.push([sx + cx(z), z]);
       if (z + 6 <= FLAT_END + 4) for (const hh of [.55, 1.05]){
-        const y0 = hillY(z), y1 = hillY(z+6), L = Math.hypot(6, y1 - y0);
-        rails.push({ x:sx, y:(y0+y1)/2 + hh, z:z+3, rx:Math.atan2(y0 - y1, 6), L });
+        const y0 = hillY(z), y1 = hillY(z+6), x0 = sx + cx(z), x1 = sx + cx(z+6), L = Math.hypot(6, y1 - y0, x1 - x0);
+        rails.push({ x:(x0+x1)/2, y:(y0+y1)/2 + hh, z:z+3, rx:Math.atan2(y0 - y1, 6), ry:Math.atan2(x1 - x0, 6), L });
       }
     }
   }
@@ -2070,8 +2090,25 @@ for (let i=0;i<10;i++){
   const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(.2,1.3,.2), wood, posts.length);
   posts.forEach((p,i) => { DUM.position.set(p[0], hillY(p[1]) + .65, p[1]); DUM.rotation.set(0,0,0); DUM.scale.set(1,1,1); DUM.updateMatrix(); pm.setMatrixAt(i, DUM.matrix); });
   const rm = new THREE.InstancedMesh(new THREE.BoxGeometry(.12,.12,1), wood, rails.length);
-  rails.forEach((r,i) => { DUM.position.set(r.x, r.y, r.z); DUM.rotation.set(r.rx,0,0); DUM.scale.set(1,1,r.L); DUM.updateMatrix(); rm.setMatrixAt(i, DUM.matrix); });
+  rails.forEach((r,i) => { DUM.position.set(r.x, r.y, r.z); DUM.rotation.set(r.rx, r.ry, 0, 'YXZ'); DUM.scale.set(1,1,r.L); DUM.updateMatrix(); rm.setMatrixAt(i, DUM.matrix); });
   pm.castShadow = rm.castShadow = true; Q.add(pm, rm);
+})();
+(function(){
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const g = cv.getContext('2d');
+  g.fillStyle = '#ffd23f'; g.fillRect(0,0,128,128); g.strokeStyle = '#111'; g.lineWidth = 12; g.lineJoin = 'miter';
+  for (const y of [22, 62]){ g.beginPath(); g.moveTo(24, y + 30); g.lineTo(64, y); g.lineTo(104, y + 30); g.stroke(); }
+  g.strokeRect(3,3,122,122);
+  const tex = new THREE.CanvasTexture(cv), pmat = new THREE.MeshStandardMaterial({ color:0x4e342e }), sm = new THREE.MeshBasicMaterial({ map:tex });
+  let prev = 0;
+  for (let z = 30; z < 300; z += 2){
+    const d0 = cx(z) - cx(z - 2), d1 = cx(z + 2) - cx(z);
+    if (d0*d1 <= 0 && Math.abs(cx(z)) > 5 && z - prev > 40){
+      prev = z; const out = Math.sign(cx(z)), x = cx(z) + out*11.2;
+      for (const dz of [-14, 0, 14]){ const zz = z + dz, xx = cx(zz) + out*11.2, yy = hillY(zz);
+        const p = new THREE.Mesh(new THREE.BoxGeometry(.2,2.2,.2), pmat); p.position.set(xx, yy + 1.1, zz); p.castShadow = true; Q.add(p);
+        const b = new THREE.Mesh(new THREE.PlaneGeometry(1.8,1.8), sm); b.position.set(xx - out*.12, yy + 2.2, zz); b.rotation.y = -out*Math.PI/2 + (out > 0 ? Math.PI : 0); Q.add(b); }
+    }
+  }
 })();
 (function(){
   const hay = new THREE.MeshStandardMaterial({ color:0xe0b84a, roughness:1 });
@@ -2152,8 +2189,8 @@ function animRunner(v, r, dt, idle, isWinner){
     if (r.jumpT > 0){ lift += Math.sin(Math.PI*(1 - r.jumpT/.6))*1.1; legA = 1.2; armA = -1.2; }
   }
   if (r.state !== 'tumble' || idle){ v.rx = wrapPi(v.rx); v.rx += (rxT - v.rx)*Math.min(1, dt*7); }
-  v.root.position.set(r.x, hillY(r.z) + lift, r.z);
-  v.root.rotation.set(Math.atan(s)*.5, Math.max(-.5, Math.min(.5, r.vx*.1)), 0);
+  v.root.position.set(r.x + cx(r.z), hillY(r.z) + lift, r.z);
+  v.root.rotation.set(Math.atan(s)*.5, Math.max(-.5, Math.min(.5, r.vx*.1)) + cdx(r.z), 0);
   v.pivot.position.y = py; v.pivot.rotation.x = v.rx;
   if (armUp){ v.armL.rotation.set(3.0,0,-.3); v.armR.rotation.set(3.0,0,.3); v.legL.rotation.x = Math.sin(v.t*12)*.5; v.legR.rotation.x = -Math.sin(v.t*12)*.5; }
   else if (spread){ v.armL.rotation.set(armA,0,-.9); v.armR.rotation.set(armA*.8,0,.9); v.legL.rotation.set(legA,0,-.35); v.legR.rotation.set(-legA*.6,0,.35); }
@@ -2164,9 +2201,9 @@ function animCheese(R, dt, carriedBy){
   cheeseRoll.rotation.x = c.spin;
   if (carriedBy != null){
     const r = R.runners[carriedBy];
-    cheeseGroup.position.set(r.x, hillY(r.z) + 3.05, r.z + .15); cheeseGroup.rotation.set(0,0,0); c.spin += dt*2.5;
+    cheeseGroup.position.set(r.x + cx(r.z), hillY(r.z) + 3.05, r.z + .15); cheeseGroup.rotation.set(0,0,0); c.spin += dt*2.5;
   } else {
-    cheeseGroup.position.set(c.x, hillY(c.z) + CR + c.hop, c.z); cheeseGroup.rotation.set(Math.atan(s), 0, 0);
+    cheeseGroup.position.set(c.x + cx(c.z), hillY(c.z) + CR + c.hop, c.z); cheeseGroup.rotation.set(Math.atan(s), cdx(c.z), 0, 'YXZ');
   }
 }
 // obstáculos
@@ -2181,7 +2218,7 @@ const wedgeMat = new THREE.MeshStandardMaterial({ color:0xffc21a, roughness:.55 
 let wedgeObjs = [], miniObjs = [];
 function buildObstacles(R){
   while (obsGroup.children.length) obsGroup.remove(obsGroup.children[0]);
-  wedgeObjs = R.wedges.map(w => { const g = new THREE.Group(); g.position.set(w.x, hillY(w.z) + 1.1, w.z);
+  wedgeObjs = R.wedges.map(w => { const g = new THREE.Group(); g.position.set(w.x + cx(w.z), hillY(w.z) + 1.1, w.z);
     const m = new THREE.Mesh(new THREE.CylinderGeometry(.75, .75, .7, 3), wedgeMat); m.rotation.z = Math.PI/2; m.castShadow = true; g.add(m);
     for (const [a,b,c] of [[.2,.05,.38],[-.1,.1,-.2],[.05,-.1,.1]]){ const h = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), holeMat); h.position.set(.36, a, c); g.add(h); }
     obsGroup.add(g); return g; });
@@ -2189,7 +2226,7 @@ function buildObstacles(R){
     for (const [a,b,c] of [[.3,.3,.35],[-.3,.1,.4],[.1,-.3,.4]]){ const h = new THREE.Mesh(new THREE.SphereGeometry(.11, 8, 6), holeMat); h.position.set(a, b, c); m.add(h); }
     obsGroup.add(m); return m; });
   for (const o of R.obstacles){
-    const g = new THREE.Group(); g.position.set(o.x, hillY(o.z), o.z); g.rotation.x = Math.atan(slopeAt(o.z));
+    const g = new THREE.Group(); g.position.set(o.x + cx(o.z), hillY(o.z), o.z); g.rotation.set(Math.atan(slopeAt(o.z)), cdx(o.z), 0, 'YXZ');
     if (o.type === 'rock'){
       const m = new THREE.Mesh(new THREE.DodecahedronGeometry(o.r*1.05, 0), rockMat);
       m.position.y = o.r*.5; m.scale.set(1, .8, 1.15); m.rotation.y = rnd()*6; m.castShadow = m.receiveShadow = true; g.add(m);
@@ -2662,8 +2699,8 @@ MODES.queso = {
   step(dt, ev){ stepRace(R, dt, srnd, ev); },
   labels(){ qViews.forEach((v,i) => drawLabel(v, i+1, ROSTER[i].name, pickersOf(i).map(initials))); },
   anim(dt){
-    R.wedges.forEach((w, k) => { const g = wedgeObjs[k]; if (!g) return; g.visible = !w.taken; g.rotation.y += dt*2.2; g.position.y = hillY(w.z) + 1.1 + Math.sin(simTime*3 + k)*.15; });
-    R.minis.forEach((m, k) => { const o = miniObjs[k]; if (!o) return; o.visible = m.on && !m.off; if (o.visible){ o.position.set(m.x, hillY(m.z) + .5, m.z); o.rotation.x += m.vz*dt/.5; } });
+    R.wedges.forEach((w, k) => { const g = wedgeObjs[k]; if (!g) return; g.visible = !w.taken; g.rotation.y += dt*2.2; g.position.set(w.x + cx(w.z), hillY(w.z) + 1.1 + Math.sin(simTime*3 + k)*.15, w.z); });
+    R.minis.forEach((m, k) => { const o = miniObjs[k]; if (!o) return; o.visible = m.on && !m.off; if (o.visible){ o.position.set(m.x + cx(m.z), hillY(m.z) + .5, m.z); o.rotation.x += m.vz*dt/.5; } });
     const idle = phase === 'bet' || phase === 'count' || phase === 'finish';
     R.runners.forEach((r,i) => animRunner(qViews[i], r, dt, idle, phase === 'finish' && i === R.winner));
     animCheese(R, dt, phase === 'finish' ? R.winner : null);
@@ -2691,13 +2728,13 @@ MODES.queso = {
     if (phase === 'bet'){ dp = tP.set(Math.sin(time*.25)*12, HILL_H + 9, -26); dl = tL.set(0, HILL_H - 6, 30); }
     else if (phase === 'finish' && R.winner >= 0){
       const r = R.runners[R.winner], y = hillY(r.z), ang = phaseT*.35;
-      dp = tP.set(r.x + Math.sin(ang)*5.5 + 1.5, y + 2.6, r.z + 8 + Math.cos(ang)*1.5); dl = tL.set(r.x, y + 2.1, r.z);
+      dp = tP.set(r.x + cx(r.z) + Math.sin(ang)*5.5 + 1.5, y + 2.6, r.z + 8 + Math.cos(ang)*1.5); dl = tL.set(r.x + cx(r.z), y + 2.1, r.z);
     } else {
       let tx = c.x, tz = c.z;
       if (camMode === 'b'){ let l = R.runners[0]; for (const r of R.runners) if (r.z > l.z) l = r; tx = l.x; tz = l.z; }
       const ty = hillY(tz);
-      if (camMode === 'c'){ dp = tP.set(-24, ty + 8, tz - 6); dl = tL.set(tx, ty + 1.5, tz + 3); }
-      else { dp = tP.set(tx*.45, hillY(tz - 17) + 7.5, tz - 17); dl = tL.set(tx, hillY(tz + 8) + 1, tz + 8); }
+      if (camMode === 'c'){ dp = tP.set(cx(tz) - 24, ty + 8, tz - 6); dl = tL.set(tx + cx(tz), ty + 1.5, tz + 3); }
+      else { dp = tP.set(tx*.45 + cx(tz - 17), hillY(tz - 17) + 7.5, tz - 17); dl = tL.set(tx + cx(tz + 8), hillY(tz + 8) + 1, tz + 8); }
       if (phase === 'race') fov = 58 + Math.min(16, c.vz*.55);
     }
     return { dp, dl, fov, k:phase === 'bet' ? 2 : 4.5, sun:[32,60,-22] };
@@ -2708,12 +2745,12 @@ MODES.queso = {
   },
   fx(e){
     const r = e.i != null ? R.runners[e.i] : null, c = R.cheese, ry = r ? hillY(r.z) : 0;
-    if (e.type === 'fall') burst(r.x, ry + .3, r.z, 0xc9a66b, 22, 4, 8, 1);
-    else if (e.type === 'trip') burst(r.x, ry + .2, r.z, e.kind === 'puddle' ? 0x4fc3f7 : 0xc9a66b, 12, 3, 8, 1);
-    else if (e.type === 'crash') burst(r.x, ry + 1, r.z, 0xffffff, 18, 5, 6, 1.2);
-    else if (e.type === 'wedge') burst(r.x, ry + 1.4, r.z, 0xffd43b, 26, 4, -1, 1.6);
-    else if (e.type === 'splash') burst(c.x, hillY(c.z) + .3, c.z, 0x4fc3f7, 24, 5, 9, 1.4);
-    else if (e.type === 'cheesehit') burst(c.x, hillY(c.z) + .8, c.z, 0xffd43b, 22, 5, 9, 1.2);
+    if (e.type === 'fall') burst(r.x + cx(r.z), ry + .3, r.z, 0xc9a66b, 22, 4, 8, 1);
+    else if (e.type === 'trip') burst(r.x + cx(r.z), ry + .2, r.z, e.kind === 'puddle' ? 0x4fc3f7 : 0xc9a66b, 12, 3, 8, 1);
+    else if (e.type === 'crash') burst(r.x + cx(r.z), ry + 1, r.z, 0xffffff, 18, 5, 6, 1.2);
+    else if (e.type === 'wedge') burst(r.x + cx(r.z), ry + 1.4, r.z, 0xffd43b, 26, 4, -1, 1.6);
+    else if (e.type === 'splash') burst(c.x + cx(c.z), hillY(c.z) + .3, c.z, 0x4fc3f7, 24, 5, 9, 1.4);
+    else if (e.type === 'cheesehit') burst(c.x + cx(c.z), hillY(c.z) + .8, c.z, 0xffd43b, 22, 5, 9, 1.2);
   },
   celebrateSound(){ noise(1.6, 1800, .22); }
 };
