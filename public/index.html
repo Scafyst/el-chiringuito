@@ -180,9 +180,15 @@ small{font-weight:500;opacity:.7}
 #pvwin{position:fixed;top:140px;left:50%;transform:translateX(-50%);z-index:4;padding:8px 10px 6px;text-align:center;width:208px;background:color-mix(in srgb,var(--c,#ffd43b) 35%,#fff)}
 #pvbox{width:176px;height:176px;margin:0 auto 4px;border:2px solid var(--ink);background:radial-gradient(circle at 50% 60%,rgba(255,255,255,.85),rgba(255,255,255,.15) 75%)}
 #pvbox canvas{width:100%;height:100%;display:block}
-#pvname{font-weight:800;font-size:.9rem;line-height:1.15;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
+#pvwin{text-align:left;max-height:calc(100dvh - 90px);overflow:auto}
+#pvwin #detail{margin-top:6px;min-height:0}
+#pvwin .dt{margin:0}
+#modes.collapsed{display:none}
+#modeBtn{background:var(--yel)}
+#pvname-unused{font-weight:800;font-size:.9rem;line-height:1.15;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
 #roomInfo{position:fixed;top:140px;right:10px;z-index:4;width:250px;padding:0;font-size:.82rem}
 #roomInfo .rih{all:unset;box-sizing:border-box;display:flex;width:100%;justify-content:space-between;padding:7px 10px;background:var(--ink);color:#fff;font-weight:800;cursor:pointer}
+#roomInfo .rilist{display:none}#roomInfo.open .rilist{display:block}
 #roomInfo .ri{display:grid;grid-template-columns:auto 1fr auto;gap:2px 6px;align-items:center;padding:5px 10px;border-top:1px solid #0002}
 #roomInfo .ri i{grid-column:2/4;font-style:normal;opacity:.75;font-size:.74rem}
 #roomInfo .ri .rn{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -218,7 +224,7 @@ button.big{margin-top:6px}
   #modes{top:50px;left:6px;right:6px;transform:none;max-width:none;flex-wrap:wrap;overflow:visible;justify-content:center;padding:5px;gap:5px}
   #modes button{flex:none;padding:5px 7px;min-height:34px}
   #modes button:not(.on) span{display:none}
-  #bet{width:calc(100vw - 12px);bottom:6px;max-height:min(54dvh,calc(100dvh - 170px));padding:8px 10px}
+  #bet{width:calc(100vw - 12px);bottom:6px;max-height:min(64dvh,calc(100dvh - 170px));padding:8px 10px}
   .dt0{display:none}
   #lp .sh{display:none}
   #lp .mc.on{outline:3px solid #fff;outline-offset:-9px}
@@ -232,11 +238,14 @@ button.big{margin-top:6px}
   .card .chips{top:-9px}
   #detail{min-height:0;margin-top:6px}
   .dt{padding:5px 8px}.dt .bars{display:none}
-  #pvwin{left:auto;right:6px;transform:none;padding:6px 6px 4px}
+  #title .brand{display:none}
+  #title button{white-space:nowrap;padding:4px 8px;font-size:.8rem}
+  #pvwin #pvbox{max-width:104px;max-height:104px}
+  #pvwin #detail .nm,#pvwin .dt .bio{display:none}
+  #pvwin{left:auto;right:6px;transform:none;padding:6px;width:min(210px,56vw)!important}
+  #pvwin .dt .bio{font-size:.74rem}
   #pvname{font-size:.74rem}
   #roomInfo{left:6px;right:auto;width:min(190px,calc(100vw - 160px));font-size:.74rem}
-  #roomInfo .rilist{display:none}
-  #roomInfo.open .rilist{display:block}
   #roomInfo .rih{padding:6px 8px;flex-direction:column;gap:1px}
   .cols{gap:6px}
   .prow{padding:6px}
@@ -271,7 +280,7 @@ button.big{margin-top:6px}
 <body>
 <canvas id="c"></canvas>
 
-<div id="title" class="panel"><button id="homeBtn" title="Volver al inicio">Inicio</button><span class="brand">El Chiringuito</span> <span id="ttl">Queso Rodante</span> <span id="roomBar" class="hidden"></span>
+<div id="title" class="panel"><button id="homeBtn" title="Volver al inicio">Inicio</button><span class="brand">El Chiringuito</span> <span id="ttl">Queso Rodante</span> <button id="modeBtn" title="Cambiar de modo de juego">Modo ▾</button> <span id="roomBar" class="hidden"></span>
   <button id="mute" title="Sonido">Sonido: sí</button>
 </div>
 <div id="modes" class="panel">
@@ -290,13 +299,13 @@ button.big{margin-top:6px}
   <button data-mode="marbles">Canicas</button>
 </div>
 
-<div id="pvwin" class="panel hidden"><div id="pvbox"></div><div id="pvname"></div></div>
+<div id="pvwin" class="panel hidden"><div id="pvbox"></div><div id="detail"></div></div>
 <div id="roomInfo" class="panel hidden"></div>
 <div id="bet" class="panel">
   <h2>Apuestas · Ronda <span id="roundNo">1</span> <button id="betMin" style="float:right;font-size:.8rem;padding:3px 9px" title="Atajo: tecla H">Ocultar</button></h2>
   <div class="hint">Toca un participante para apostar. Cuota alta: paga más, acierta menos.</div>
   <div class="cols">
-    <div><div id="runners"></div><div id="detail"></div></div>
+    <div><div id="runners"></div></div>
     <div>
       <div id="players"></div>
       <button id="addP">+ Añadir apostador</button>
@@ -4075,6 +4084,7 @@ function applyEnv(){
   if (M.key === 'wheel'){ spot.position.set(0, 18, 14); spot.target.position.set(0, WCY, 0); } else { spot.position.set(0, 17, 0); spot.target.position.set(0, 1, 0); }
   $('#ttl').textContent = M.title; document.documentElement.style.setProperty('--mc', MODE_COL[M.key]);
   document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === M.key));
+  { const mb = $('#modeBtn'); if (mb){ const on = document.querySelector('#modes button.on span'); mb.textContent = 'Modo: ' + (on ? on.textContent : M.label) + ' ▾'; } }
   document.querySelectorAll('#cams .act').forEach((b,i) => { b.textContent = M.cams[i]; });
 }
 function setMode(key){
@@ -4098,7 +4108,7 @@ function newRound(keepRound, seed){
   $('#roundNo').textContent = round; $('#betMsg').textContent = '';
   renderRunners(); renderPlayers(); refreshLabels();
 }
-function setPhase(p){ phase = p; phaseT = 0; if (p !== 'bet'){ const w = document.getElementById('pvwin'); if (w) w.classList.add('hidden'); const r = document.getElementById('roomInfo'); if (r) r.classList.add('hidden'); } }
+function setPhase(p){ phase = p; phaseT = 0; { const mb = document.getElementById('modeBtn'); if (mb) mb.classList.toggle('hidden', p !== 'bet'); } if (p !== 'bet'){ const md = document.getElementById('modes'); if (md) md.classList.add('collapsed'); const w = document.getElementById('pvwin'); if (w) w.classList.add('hidden'); const r = document.getElementById('roomInfo'); if (r) r.classList.add('hidden'); } }
 
 function renderRunners(){
   $('#runners').innerHTML = ENT.map((r,i) => {
@@ -4131,32 +4141,34 @@ function pvLoop(t){
 }
 function attachPreview(i){
   const win = $('#pvwin'); if (!win) return;
-  const src = (phase === 'bet' && i != null && ENT[i]) ? pvRoot(i) : null;
-  if (!src || !pvInit()){ win.classList.add('hidden'); return; }
-  const keyNow = M.key + ':' + i + ':' + ENT[i].name;
-  if (pv.key !== keyNow){
-    while (pv.pivot.children.length) pv.pivot.remove(pv.pivot.children[0]);
-    const c = src.clone(true), kill = [];
-    c.traverse(o => { if (o.isSprite) kill.push(o); }); kill.forEach(o => o.parent && o.parent.remove(o));
-    c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.set(1, 1, 1); c.visible = true; c.updateMatrixWorld(true);
-    const bx = new THREE.Box3().setFromObject(c), sz = new THREE.Vector3(), ct = new THREE.Vector3(); bx.getSize(sz); bx.getCenter(ct);
-    c.position.sub(ct); pv.pivot.add(c);
-    const R0 = Math.max(sz.x, sz.y, sz.z, .5), dist = R0*.62/Math.tan(THREE.MathUtils.degToRad(16));
-    pv.cam.position.set(0, R0*.18, dist); pv.cam.lookAt(0, 0, 0); pv.cam.far = dist*4; pv.cam.updateProjectionMatrix();
-    pv.box = bx; pv.key = keyNow;
+  if (phase !== 'bet' || i == null || !ENT[i]){ win.classList.add('hidden'); return; }
+  const src = pvRoot(i), box = $('#pvbox'), ok = !!src && pvInit();
+  box.style.display = ok ? '' : 'none';
+  if (ok){
+    const keyNow = M.key + ':' + i + ':' + ENT[i].name;
+    if (pv.key !== keyNow){
+      while (pv.pivot.children.length) pv.pivot.remove(pv.pivot.children[0]);
+      const c = src.clone(true), kill = [];
+      c.traverse(o => { if (o.isSprite) kill.push(o); }); kill.forEach(o => o.parent && o.parent.remove(o));
+      c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.set(1, 1, 1); c.visible = true; c.updateMatrixWorld(true);
+      const bx = new THREE.Box3().setFromObject(c), sz = new THREE.Vector3(), ct = new THREE.Vector3(); bx.getSize(sz); bx.getCenter(ct);
+      c.position.sub(ct); pv.pivot.add(c);
+      const R0 = Math.max(sz.x, sz.y, sz.z, .5), dist = R0*.62/Math.tan(THREE.MathUtils.degToRad(16));
+      pv.cam.position.set(0, R0*.18, dist); pv.cam.lookAt(0, 0, 0); pv.cam.far = dist*4; pv.cam.updateProjectionMatrix();
+      pv.box = bx; pv.key = keyNow;
+    }
+    if (pv.r.domElement.parentNode !== box){ box.innerHTML = ''; box.appendChild(pv.r.domElement); }
+    if (!pv.run){ pv.run = true; requestAnimationFrame(pvLoop); }
   }
-  const r = ENT[i], col = hex6(entColor(r));
-  win.style.setProperty('--c', col);
-  $('#pvname').innerHTML = `<span class="dot" style="background:${col}"></span>#${i+1} ${esc(r.name)} <b>×${odds[i].toFixed(1)}</b>`;
-  const box = $('#pvbox'); if (pv.r.domElement.parentNode !== box){ box.innerHTML = ''; box.appendChild(pv.r.domElement); }
+  win.style.setProperty('--c', hex6(entColor(ENT[i])));
   win.classList.remove('hidden'); layoutOverlays(); requestAnimationFrame(layoutOverlays);
-  if (!pv.run){ pv.run = true; requestAnimationFrame(pvLoop); }
 }
 function layoutOverlays(){
-  const md = $('#modes'), bt = $('#bet'), w = $('#pvwin'), ri = $('#roomInfo'); if (!md || !bt) return;
-  const top = Math.round(md.getBoundingClientRect().bottom + 8), avail = bt.getBoundingClientRect().top - top - 8;
-  const size = Math.max(64, Math.min(176, avail - 54));
-  if (w){ w.style.top = top + 'px'; w.style.width = (size + 32) + 'px'; const bx = $('#pvbox'); bx.style.width = bx.style.height = size + 'px'; }
+  const md = $('#modes'), bt = $('#bet'), w = $('#pvwin'), ri = $('#roomInfo'), tt = $('#title'); if (!bt || !tt) return;
+  const anchor = (md && !md.classList.contains('hidden') && !md.classList.contains('collapsed')) ? md : tt;
+  const top = Math.round(anchor.getBoundingClientRect().bottom + 8), avail = bt.getBoundingClientRect().top - top - 8;
+  if (w){ w.style.top = top + 'px'; const bx = $('#pvbox'), dh = $('#detail').offsetHeight || 90;
+    const size = Math.max(60, Math.min(innerWidth > 700 ? 170 : 104, avail - dh - 28)); bx.style.width = bx.style.height = size + 'px'; if (innerWidth > 700) w.style.width = Math.max(size + 32, 250) + 'px'; }
   if (ri) ri.style.top = top + 'px';
 }
 window.addEventListener('resize', () => requestAnimationFrame(layoutOverlays));
@@ -4264,7 +4276,9 @@ $('#addP').onclick = () => {
   if (players.length >= 4) return; const n = players.length + 1;
   players.push({ name:'Jugador ' + n, bank:100, pick:null, stake:10 }); renderPlayers(); refreshPicks();
 };
-document.querySelectorAll('#modes button').forEach(b => { b.innerHTML = icon(b.dataset.mode, 18) + '<span>' + b.textContent + '</span>'; b.style.setProperty('--mc', MODE_COL[b.dataset.mode]); b.onclick = () => setMode(b.dataset.mode); });
+document.querySelectorAll('#modes button').forEach(b => { b.innerHTML = icon(b.dataset.mode, 18) + '<span>' + b.textContent + '</span>'; b.style.setProperty('--mc', MODE_COL[b.dataset.mode]); b.onclick = () => { setMode(b.dataset.mode); $('#modes').classList.add('collapsed'); requestAnimationFrame(layoutOverlays); }; });
+$('#modeBtn').onclick = () => { if (phase !== 'bet') return; $('#modes').classList.toggle('collapsed'); layoutOverlays(); };
+$('#modes').classList.add('collapsed');
 
 /* ---------- multijugador (sesiones) ---------- */
 let net = null, netTimer = 0, betTO = 0;
