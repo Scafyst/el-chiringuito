@@ -2211,9 +2211,9 @@ const obsGroup = new THREE.Group(); Q.add(obsGroup);
 const rockMat = new THREE.MeshStandardMaterial({ color:0x7d7d80, roughness:1, flatShading:true });
 const barkMat = new THREE.MeshStandardMaterial({ color:0x6b4423, roughness:1 });
 const ringMat = new THREE.MeshStandardMaterial({ color:0xd2a679, roughness:.9 });
-const mudMat = new THREE.MeshStandardMaterial({ color:0x2f6f9f, roughness:.05, metalness:.35, transparent:true, opacity:.88 });
-const mud2Mat = new THREE.MeshStandardMaterial({ color:0x7fc4ec, roughness:.02, metalness:.5, transparent:true, opacity:.55 });
-const edgeMat = new THREE.MeshStandardMaterial({ color:0x4e342e, roughness:1 });
+const mudMat = new THREE.MeshStandardMaterial({ color:0x3b7fb0, roughness:.08, metalness:.3 });
+const mud2Mat = new THREE.MeshStandardMaterial({ color:0x9bd6f2, roughness:.02, metalness:.4, transparent:true, opacity:.6, depthWrite:false });
+const edgeMat = new THREE.MeshStandardMaterial({ color:0x6b4a2b, roughness:1 });
 const wedgeMat = new THREE.MeshStandardMaterial({ color:0xffc21a, roughness:.55 }), holeMat = new THREE.MeshStandardMaterial({ color:0xd18a00, roughness:.9 }), miniMat = new THREE.MeshStandardMaterial({ color:0xffb300, roughness:.5 });
 let wedgeObjs = [], miniObjs = [];
 function buildObstacles(R){
@@ -2234,10 +2234,11 @@ function buildObstacles(R){
       const m = new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,o.r*2,14), [barkMat, ringMat, ringMat]);
       m.rotation.z = Math.PI/2; m.position.y = .5; m.castShadow = m.receiveShadow = true; g.add(m);
     } else {
-      const e = new THREE.Mesh(new THREE.CircleGeometry(o.r*1.12, 28), edgeMat); e.rotation.x = -Math.PI/2; e.position.y = .03; g.add(e);
-      const a = new THREE.Mesh(new THREE.CircleGeometry(o.r, 28), mudMat); a.rotation.x = -Math.PI/2; a.position.y = .06; a.receiveShadow = true;
-      const b = new THREE.Mesh(new THREE.CircleGeometry(o.r*.62, 24), mud2Mat); b.rotation.x = -Math.PI/2; b.position.set(.2, .07, .1);
-      g.add(a, b);
+      const blob = (rad, seed) => { const sh = new THREE.Shape(), n = 28; for (let k=0;k<=n;k++){ const an = k/n*Math.PI*2, rr = rad*(1 + .13*Math.sin(an*3 + seed) + .07*Math.sin(an*5 + seed*2.3)); const px = Math.cos(an)*rr*1.12, py = Math.sin(an)*rr*.86; if (k) sh.lineTo(px, py); else sh.moveTo(px, py); } return new THREE.ShapeGeometry(sh); };
+      const sd = o.x*1.7 + o.z*.3, mk2 = (geo, mat, y, off) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI/2; m.position.y = y; m.renderOrder = off; mat.polygonOffset = true; mat.polygonOffsetFactor = -off*2; mat.polygonOffsetUnits = -off*4; return m; };
+      const e = mk2(blob(o.r*1.2, sd), edgeMat, .08, 1), a = mk2(blob(o.r, sd), mudMat, .1, 2), b = mk2(blob(o.r*.55, sd + 1.3), mud2Mat, .12, 3); b.position.set(-.35, .12, .25);
+      g.add(e, a, b);
+      for (let k=0;k<7;k++){ const an = sd + k*.9, rr = o.r*1.25 + (k%3)*.18, pb = new THREE.Mesh(new THREE.DodecahedronGeometry(.13 + (k%3)*.05, 0), rockMat); pb.position.set(Math.cos(an)*rr*1.1, .1, Math.sin(an)*rr*.9); pb.scale.y = .6; g.add(pb); }
     }
     obsGroup.add(g);
   }
